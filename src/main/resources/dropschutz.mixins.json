@@ -2,6 +2,6 @@
   "required": true,
   "package": "de.dropschutz.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["PlayerDropMixin", "ScreenThrowMixin"],
+  "client": ["PlayerDropMixin", "ScreenThrowMixin", "TotemPopMixin"],
   "injectors": { "defaultRequire": 1 }
 }

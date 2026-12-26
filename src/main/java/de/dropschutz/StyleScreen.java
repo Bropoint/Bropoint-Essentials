@@ -26,7 +26,7 @@ import java.util.stream.Stream;
 /** Bropoint Essentials: Texturen aus den eigenen Packs pro Kategorie mischen. */
 public class StyleScreen extends Screen {
     private static final String OUTPUT = "Bropoint-Mix";
-    private static final int CARD_W = 58, CARD_H = 62, TOP = 64, ACCENT = 0xFFFFB02E;
+    private static final int CARD_W = 58, CARD_H = 62, TOP = 80, ACCENT = 0xFFFFB02E;
 
     // Eigene Farbstile: werden aus den Originaltexturen erzeugt
     private static final String COLOR = "farbe:";
@@ -41,34 +41,53 @@ public class StyleScreen extends Screen {
         for (int i = 0; i < names.length; i++) TINTS.put(names[i], rgb[i]);
     }
 
-    private record Category(String name, Item icon, String preview, Pattern pattern) {}
+    private record Category(String group, String sub, Item icon, String preview, Pattern pattern) {
+        String name() { return sub.isEmpty() ? group : group + " " + sub; }
+    }
     private record Preview(Identifier id, int w, int h, int fullHeight) {}
 
-    private static final List<Category> CATEGORIES = List.of(
-        cat("XP-Flaschen", Items.EXPERIENCE_BOTTLE, "item/experience_bottle.png", "item/experience_bottle"),
-        cat("Goldäpfel", Items.GOLDEN_APPLE, "item/golden_apple.png", "item/(enchanted_)?golden_apple"),
-        cat("Schwerter", Items.DIAMOND_SWORD, "item/diamond_sword.png", "item/.*_sword"),
-        cat("Spitzhacken", Items.DIAMOND_PICKAXE, "item/diamond_pickaxe.png", "item/.*_pickaxe"),
-        cat("Äxte", Items.DIAMOND_AXE, "item/diamond_axe.png", "item/.*_axe"),
-        cat("Bogen", Items.BOW, "item/bow.png", "item/bow(_pulling_.)?"),
-        cat("Armbrust", Items.CROSSBOW, "item/crossbow_standby.png", "item/crossbow_.*"),
-        cat("Totems", Items.TOTEM_OF_UNDYING, "item/totem_of_undying.png", "item/totem_of_undying"),
-        cat("Enderperlen", Items.ENDER_PEARL, "item/ender_pearl.png", "item/ender_pearl"),
-        cat("Endkristalle", Items.END_CRYSTAL, "item/end_crystal.png", "(item/end_crystal|entity/end_crystal/.*)"),
-        cat("Rüstung", Items.DIAMOND_CHESTPLATE, "item/diamond_chestplate.png",
-                "(item/.*_(helmet|chestplate|leggings|boots)|entity/equipment/.*)"),
-        cat("Hotbar & GUI", Items.CHEST, "gui/sprites/hud/hotbar.png", "gui/.*"),
-        cat("Obsidian", Items.OBSIDIAN, "block/obsidian.png", "block/(crying_)?obsidian"),
-        cat("Glowstone", Items.GLOWSTONE, "block/glowstone.png", "block/glowstone"),
-        cat("Elytra", Items.ELYTRA, "item/elytra.png", "(item/elytra|entity/equipment/wings/elytra)"),
-        cat("Herzen", Items.RED_DYE, "gui/sprites/hud/heart/full.png",
-                "gui/sprites/hud/heart/(hardcore_)?(full|half)(_blinking)?"),
-        cat("Blöcke", Items.GRASS_BLOCK, "block/grass_block_side.png", "block/.*"));
-
-    private static Category cat(String name, Item icon, String preview, String regex) {
-        return new Category(name, icon, preview, Pattern.compile(regex + "\\.png(\\.mcmeta)?"));
+    private static final List<Category> CATEGORIES = new ArrayList<>();
+    private static final List<String> GROUPS = new ArrayList<>();
+    static {
+        cat("XP-Flaschen", "", Items.EXPERIENCE_BOTTLE, "item/experience_bottle", "item/experience_bottle");
+        cat("Goldäpfel", "", Items.GOLDEN_APPLE, "item/golden_apple", "item/(enchanted_)?golden_apple");
+        String[] mats = {"Netherite", "Diamant", "Eisen", "Gold", "Kupfer", "Stein", "Holz"};
+        String[] ids = {"netherite", "diamond", "iron", "golden", "copper", "stone", "wooden"};
+        String[][] tools = {{"Schwerter", "sword"}, {"Spitzhacken", "pickaxe"}, {"Äxte", "axe"}, {"Schaufeln", "shovel"}, {"Hacken", "hoe"}};
+        Item[] toolIcons = {Items.DIAMOND_SWORD, Items.DIAMOND_PICKAXE, Items.DIAMOND_AXE, Items.DIAMOND_SHOVEL, Items.DIAMOND_HOE};
+        for (int t = 0; t < tools.length; t++) {
+            for (int m = 0; m < mats.length; m++) {
+                String file = "item/" + ids[m] + "_" + tools[t][1];
+                cat(tools[t][0], mats[m], toolIcons[t], file, file);
+            }
+        }
+        String[][] armor = {{"Netherite", "netherite", "netherite"}, {"Diamant", "diamond", "diamond"}, {"Eisen", "iron", "iron"},
+                {"Gold", "golden", "gold"}, {"Kupfer", "copper", "copper"}, {"Kette", "chainmail", "chainmail"}, {"Leder", "leather", "leather"}};
+        for (String[] m : armor) {
+            cat("Rüstung", m[0], Items.DIAMOND_CHESTPLATE, "item/" + m[1] + "_chestplate",
+                    "(item/" + m[1] + "_(helmet|chestplate|leggings|boots)|entity/equipment/humanoid(_leggings)?/" + m[2] + "(_overlay)?)");
+        }
+        cat("Bogen", "", Items.BOW, "item/bow", "item/bow(_pulling_.)?");
+        cat("Armbrust", "", Items.CROSSBOW, "item/crossbow_standby", "item/crossbow_.*");
+        cat("Schild", "", Items.SHIELD, "entity/shield_base_nopattern", "entity/shield_base(_nopattern)?");
+        cat("Totems", "", Items.TOTEM_OF_UNDYING, "item/totem_of_undying", "item/totem_of_undying");
+        cat("Enderperlen", "", Items.ENDER_PEARL, "item/ender_pearl", "item/ender_pearl");
+        cat("Endkristalle", "", Items.END_CRYSTAL, "item/end_crystal", "(item/end_crystal|entity/end_crystal/.*)");
+        cat("Anker", "", Items.RESPAWN_ANCHOR, "block/respawn_anchor_side4", "block/respawn_anchor.*");
+        cat("Obsidian", "", Items.OBSIDIAN, "block/obsidian", "block/(crying_)?obsidian");
+        cat("Glowstone", "", Items.GLOWSTONE, "block/glowstone", "block/glowstone");
+        cat("Elytra", "", Items.ELYTRA, "item/elytra", "(item/elytra|entity/equipment/wings/elytra)");
+        cat("Herzen", "", Items.RED_DYE, "gui/sprites/hud/heart/full", "gui/sprites/hud/heart/(hardcore_)?(full|half)(_blinking)?");
+        cat("Hotbar & GUI", "", Items.CHEST, "gui/sprites/hud/hotbar", "gui/.*");
+        cat("Erde", "", Items.DIRT, "block/dirt", "block/dirt");
     }
 
+    private static void cat(String group, String sub, Item icon, String preview, String regex) {
+        CATEGORIES.add(new Category(group, sub, icon, preview + ".png", Pattern.compile(regex + "\\.png(\\.mcmeta)?")));
+        if (!GROUPS.contains(group)) GROUPS.add(group);
+    }
+
+    private static int currentSub;
     private static int current;
     private final Map<Category, List<String>> options = new HashMap<>();
     private final Map<String, Preview> previews = new HashMap<>();
@@ -135,7 +154,14 @@ public class StyleScreen extends Screen {
         }
     }
 
-    private Category category() { return CATEGORIES.get(current); }
+    private List<Category> variants() {
+        return CATEGORIES.stream().filter(c -> c.group().equals(GROUPS.get(current))).toList();
+    }
+
+    private Category category() {
+        List<Category> v = variants();
+        return v.get(Math.min(currentSub, v.size() - 1));
+    }
 
     private String selected(Category c) {
         String pack = Config.INSTANCE.styles.getOrDefault(c.name(), "");
@@ -258,8 +284,8 @@ public class StyleScreen extends Screen {
     private int columns() { return Math.max(1, (width - 20) / CARD_W); }
     private int rows() { return Math.max(1, (height - TOP - 26) / CARD_H); }
     private int left() { return (width - columns() * CARD_W) / 2; }
-    private int barCell() { return Math.min(22, (width - 20) / CATEGORIES.size()); }
-    private int barLeft() { return (width - CATEGORIES.size() * barCell()) / 2; }
+    private int barCell() { return Math.min(22, (width - 20) / GROUPS.size()); }
+    private int barLeft() { return (width - GROUPS.size() * barCell()) / 2; }
 
     @Override
     protected void init() {
@@ -283,6 +309,30 @@ public class StyleScreen extends Screen {
             scroll = 0;
             clearAndInit();
         }).dimensions(width - 88, 46, 80, 16).build());
+        List<Category> v = variants();
+        if (v.size() > 1) {
+            int w = Math.min(56, (width - 16) / v.size());
+            for (int i = 0; i < v.size(); i++) {
+                int n = i;
+                ButtonWidget button = ButtonWidget.builder(Text.literal(v.get(i).sub()), b -> {
+                    currentSub = n;
+                    scroll = 0;
+                    unload();
+                    clearAndInit();
+                }).dimensions(8 + i * w, 62, w - 2, 16).build();
+                button.active = i != currentSub;
+                addDrawableChild(button);
+            }
+        }
+        addDrawableChild(ButtonWidget.builder(Text.literal("Auf Standard"), b -> {
+            variants().forEach(c -> Config.INSTANCE.styles.remove(c.name()));
+            Config.INSTANCE.save();
+            dirty = true;
+        }).dimensions(width - 180, 46, 86, 16).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Pop Chams"), b -> {
+            if (dirty) apply();
+            client.setScreen(new ChamsScreen());
+        }).dimensions(202, 6, 70, 16).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Fertig"), b -> close())
                 .dimensions(width - 68, height - 22, 60, 18).build());
     }
@@ -294,10 +344,11 @@ public class StyleScreen extends Screen {
         super.render(context, mouseX, mouseY, delta);
 
         int bar = barCell();
-        for (int i = 0; i < CATEGORIES.size(); i++) {
+        for (int i = 0; i < GROUPS.size(); i++) {
             int x = barLeft() + i * bar;
             if (i == current) context.fill(x, 28, x + bar - 1, 45, 0x60FFB02E);
-            context.drawItem(new ItemStack(CATEGORIES.get(i).icon()), x + (bar - 16) / 2, 28);
+            String group = GROUPS.get(i);
+            context.drawItem(new ItemStack(CATEGORIES.stream().filter(k -> k.group().equals(group)).findFirst().get().icon()), x + (bar - 16) / 2, 28);
         }
 
         Category c = category();
@@ -330,13 +381,13 @@ public class StyleScreen extends Screen {
 
         context.drawTextWithShadow(textRenderer, "Linksklick: wählen · Rechtsklick: Favorit", 10, height - 16, 0xFF888888);
         int hovered = categoryAt(mouseX, mouseY);
-        if (hovered >= 0) context.drawTooltip(textRenderer, Text.literal(CATEGORIES.get(hovered).name()), mouseX, mouseY);
+        if (hovered >= 0) context.drawTooltip(textRenderer, Text.literal(GROUPS.get(hovered)), mouseX, mouseY);
     }
 
     private int categoryAt(double mx, double my) {
         if (my < 28 || my >= 45 || mx < barLeft()) return -1;
         int i = (int) ((mx - barLeft()) / barCell());
-        return i < CATEGORIES.size() ? i : -1;
+        return i < GROUPS.size() ? i : -1;
     }
 
     @Override
@@ -344,8 +395,10 @@ public class StyleScreen extends Screen {
         int tab = categoryAt(click.x(), click.y());
         if (tab >= 0) {
             current = tab;
+            currentSub = 0;
             scroll = 0;
             unload();
+            clearAndInit();
             return true;
         }
         if (click.x() >= left() && click.y() >= TOP) {
@@ -397,6 +450,13 @@ public class StyleScreen extends Screen {
         }
     }
 
+    private static void copy(Path from, Path to) throws IOException {
+        Files.createDirectories(to.getParent());
+        try (InputStream in = Files.newInputStream(from)) {
+            Files.copy(in, to, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
     /** Baut aus der Auswahl ein eigenes Pack und lädt es ganz oben. */
     private void apply() {
         String folder = OUTPUT + "-" + System.currentTimeMillis();
@@ -421,8 +481,15 @@ public class StyleScreen extends Screen {
                     for (Path file : files(textures, category.pattern())) {
                         Path to = target.resolve(textures.relativize(file).toString());
                         Files.createDirectories(to.getParent());
-                        try (InputStream in = Files.newInputStream(file)) {
-                            Files.copy(in, to, StandardCopyOption.REPLACE_EXISTING);
+                        copy(file, to);
+                        // Passendes Modell mitnehmen, sonst stimmt die Item-Größe nicht
+                        String path = textures.relativize(file).toString().replace('\\', '/');
+                        if (path.startsWith("item/") && path.endsWith(".png")) {
+                            String name = path.substring(5, path.length() - 4);
+                            for (String json : new String[]{"models/item/" + name + ".json", "items/" + name + ".json"}) {
+                                Path source = textures.getParent().resolve(json);
+                                if (Files.exists(source)) copy(source, out.resolve("assets/minecraft").resolve(json));
+                            }
                         }
                     }
                 });

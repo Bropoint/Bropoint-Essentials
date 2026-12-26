@@ -42,11 +42,13 @@ public class MenuScreen extends Screen {
         search.setChangedListener(s -> { query = s; scroll = 0; filter(); });
         addDrawableChild(search);
         ButtonWidget antiDrop = ButtonWidget.builder(Text.literal("Anti-Drop"), b -> {})
-                .dimensions(x, 6, 128, 16).build();
+                .dimensions(x, 6, 70, 16).build();
         antiDrop.active = false;
         addDrawableChild(antiDrop);
         addDrawableChild(ButtonWidget.builder(Text.literal("§6Bropoint Essentials"),
-                b -> client.setScreen(new StyleScreen())).dimensions(x + 132, 6, 128, 16).build());
+                b -> client.setScreen(new StyleScreen())).dimensions(x + 72, 6, 116, 16).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Pop Chams"),
+                b -> client.setScreen(new ChamsScreen())).dimensions(x + 190, 6, 70, 16).build());
         filter();
     }
 

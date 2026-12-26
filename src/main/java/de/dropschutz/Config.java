@@ -10,6 +10,12 @@ public class Config {
     public boolean doubleQ = true;
     public int color = 0;
     public int size = 1;
+    public boolean chams = true;
+    public boolean chamsSelf = true;
+    public int chamsColor = 0;
+    public int chamsSize = 1;
+    public int chamsTime = 1;
+    public int chamsRise = 1;
     public Set<String> items = new HashSet<>();
     public java.util.Map<String, String> styles = new HashMap<>();
     public Set<String> favorites = new HashSet<>();

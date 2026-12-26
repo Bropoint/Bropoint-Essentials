@@ -19,6 +19,7 @@ public class DropSchutz implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        PopChams.register();
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("dropschutz", "main"));
         KeyBinding menu = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.dropschutz.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, category));
