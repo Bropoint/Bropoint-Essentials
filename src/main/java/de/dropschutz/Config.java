@@ -1,0 +1,34 @@
+package de.dropschutz;
+
+import com.google.gson.Gson;
+import net.fabricmc.loader.api.FabricLoader;
+import java.nio.file.*;
+import java.util.*;
+
+public class Config {
+    public boolean enabled = true;
+    public boolean doubleQ = true;
+    public int color = 0;
+    public int size = 1;
+    public Set<String> items = new HashSet<>();
+
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("dropschutz.json");
+    public static Config INSTANCE = load();
+
+    private static Config load() {
+        try {
+            Config c = new Gson().fromJson(Files.readString(FILE), Config.class);
+            return c != null ? c : new Config();
+        } catch (Exception e) {
+            return new Config();
+        }
+    }
+
+    public void save() {
+        try {
+            Files.writeString(FILE, new Gson().toJson(this));
+        } catch (Exception e) {
+            System.err.println("Drop-Schutz: Speichern fehlgeschlagen: " + e);
+        }
+    }
+}
