@@ -17,7 +17,7 @@ public class MenuScreen extends Screen {
     private static final String[] COLOR_NAMES = {"Grün", "Blau", "Rot", "Lila", "Orange"};
     private static final int[] SIZES = {18, 22, 28};
     private static final String[] SIZE_NAMES = {"Klein", "Mittel", "Groß"};
-    private static final int WIDTH = 260, TOP = 100;
+    private static final int WIDTH = 260, TOP = 120;
 
     private final Config config = Config.INSTANCE;
     private final List<Item> shown = new ArrayList<>();
@@ -41,6 +41,8 @@ public class MenuScreen extends Screen {
         search.setText(query);
         search.setChangedListener(s -> { query = s; scroll = 0; filter(); });
         addDrawableChild(search);
+        addDrawableChild(ButtonWidget.builder(Text.literal("§6Bropoint Essentials"),
+                b -> client.setScreen(new StyleScreen(this))).dimensions(x, 96, WIDTH, 20).build());
         filter();
     }
 
