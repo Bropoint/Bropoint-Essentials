@@ -119,7 +119,7 @@ public class StyleScreen extends Screen {
         try (Stream<Path> packs = Files.list(packDir())) {
             for (Path pack : packs.sorted().toList()) {
                 String name = pack.getFileName().toString();
-                if (name.equals(OUTPUT)) continue;
+                if (name.startsWith(OUTPUT)) continue;
                 try {
                     open(pack, textures -> {
                         for (Category c : CATEGORIES) {
@@ -381,20 +381,30 @@ public class StyleScreen extends Screen {
         super.close();
     }
 
-    private static void delete(Path dir) throws IOException {
-        if (!Files.exists(dir)) return;
-        try (Stream<Path> walk = Files.walk(dir)) {
-            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) Files.delete(p);
+    /** Löscht alte Mix-Ordner. Gesperrte Dateien bleiben liegen und stören nicht. */
+    private static void deleteOldPacks() {
+        try (Stream<Path> packs = Files.list(packDir())) {
+            for (Path pack : packs.filter(p -> p.getFileName().toString().startsWith(OUTPUT)).toList()) {
+                try (Stream<Path> walk = Files.walk(pack)) {
+                    walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                        p.toFile().setWritable(true);
+                        p.toFile().delete();
+                    });
+                }
+            }
+        } catch (IOException e) {
+            System.err.println("Bropoint: Aufräumen fehlgeschlagen " + e);
         }
     }
 
     /** Baut aus der Auswahl ein eigenes Pack und lädt es ganz oben. */
     private void apply() {
-        Path out = packDir().resolve(OUTPUT);
+        String folder = OUTPUT + "-" + System.currentTimeMillis();
+        Path out = packDir().resolve(folder);
         boolean any = false;
         dirty = false;
         try {
-            delete(out);
+            deleteOldPacks();
             Path target = out.resolve("assets/minecraft/textures");
             Files.createDirectories(target);
             Files.writeString(out.resolve("pack.mcmeta"),
@@ -411,7 +421,9 @@ public class StyleScreen extends Screen {
                     for (Path file : files(textures, category.pattern())) {
                         Path to = target.resolve(textures.relativize(file).toString());
                         Files.createDirectories(to.getParent());
-                        Files.copy(file, to, StandardCopyOption.REPLACE_EXISTING);
+                        try (InputStream in = Files.newInputStream(file)) {
+                            Files.copy(in, to, StandardCopyOption.REPLACE_EXISTING);
+                        }
                     }
                 });
             }
@@ -422,14 +434,11 @@ public class StyleScreen extends Screen {
 
         ResourcePackManager manager = client.getResourcePackManager();
         manager.scanPacks();
-        String id = "file/" + OUTPUT;
         List<String> enabled = new ArrayList<>(manager.getEnabledIds());
-        boolean wasEnabled = enabled.remove(id);
-        if (any) enabled.add(id);
+        enabled.removeIf(id -> id.startsWith("file/" + OUTPUT));
+        if (any) enabled.add("file/" + folder);
         manager.setEnabledProfiles(enabled);
-        List<String> before = List.copyOf(client.options.resourcePacks);
+        // Neuer Ordnername = geänderte Liste, Minecraft lädt dadurch neu
         client.options.refreshResourcePacks(manager);
-        // Liste unverändert, aber Inhalt neu: selbst neu laden
-        if ((any || wasEnabled) && before.equals(client.options.resourcePacks)) client.reloadResources();
     }
 }
