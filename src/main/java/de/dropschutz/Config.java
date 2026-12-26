@@ -12,6 +12,7 @@ public class Config {
     public int size = 1;
     public Set<String> items = new HashSet<>();
     public java.util.Map<String, String> styles = new HashMap<>();
+    public Set<String> favorites = new HashSet<>();
 
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("dropschutz.json");
     public static Config INSTANCE = load();

@@ -17,7 +17,7 @@ public class MenuScreen extends Screen {
     private static final String[] COLOR_NAMES = {"Grün", "Blau", "Rot", "Lila", "Orange"};
     private static final int[] SIZES = {18, 22, 28};
     private static final String[] SIZE_NAMES = {"Klein", "Mittel", "Groß"};
-    private static final int WIDTH = 260, TOP = 120;
+    private static final int WIDTH = 260, TOP = 100;
 
     private final Config config = Config.INSTANCE;
     private final List<Item> shown = new ArrayList<>();
@@ -41,8 +41,12 @@ public class MenuScreen extends Screen {
         search.setText(query);
         search.setChangedListener(s -> { query = s; scroll = 0; filter(); });
         addDrawableChild(search);
+        ButtonWidget antiDrop = ButtonWidget.builder(Text.literal("Anti-Drop"), b -> {})
+                .dimensions(x, 6, 128, 16).build();
+        antiDrop.active = false;
+        addDrawableChild(antiDrop);
         addDrawableChild(ButtonWidget.builder(Text.literal("§6Bropoint Essentials"),
-                b -> client.setScreen(new StyleScreen(this))).dimensions(x, 96, WIDTH, 20).build());
+                b -> client.setScreen(new StyleScreen())).dimensions(x + 132, 6, 128, 16).build());
         filter();
     }
 
@@ -96,9 +100,8 @@ public class MenuScreen extends Screen {
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         int x = (width - WIDTH) / 2, accent = COLORS[color()], cell = cell();
         context.fill(x - 8, 4, x + WIDTH + 8, height - 4, 0xD0101014);
-        context.fill(x - 8, 4, x + WIDTH + 8, 7, accent);
+        context.fill(x - 8, 2, x + WIDTH + 8, 4, accent);
         super.render(context, mouseX, mouseY, delta);
-        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, 12, accent);
 
         for (int n = 0; n < rows() * columns(); n++) {
             int i = scroll * columns() + n;
