@@ -272,6 +272,15 @@ public class StyleScreen extends Screen {
                 int out = shade(rgb, f);
                 boolean edge = clear(px, w, x - step, y) || clear(px, w, x + step, y)
                         || clear(px, w, x, y - step) || clear(px, w, x, y + step) || fy < step || fy >= frame - step;
+                if (path.startsWith("entity/shield")) {
+                    int unit = Math.max(1, w / 64), px1 = x / unit, py1 = y / unit;
+                    if (px1 >= 1 && px1 <= 12 && py1 >= 1 && py1 <= 22) {
+                        edge = px1 <= 2 || px1 >= 11 || py1 <= 2 || py1 >= 21;
+                    }
+                    // Mehr Kontrast, damit Holz und Beschläge erkennbar bleiben
+                    f = Math.max(0.2f, Math.min(1.4f, (light - 0.45f) * 1.8f + 0.85f));
+                    out = shade(rgb, f);
+                }
                 switch (effect) {
                     case "Regenbogen" -> out = shade(java.awt.Color.HSBtoRGB((cx + cy) / 24f, 0.75f, 1f), f);
                     case "Neon" -> out = edge ? shade(rgb, 1.3f) : shade(rgb, 0.12f + 0.3f * light);
@@ -312,6 +321,20 @@ public class StyleScreen extends Screen {
                         mixed |= (int) ((source >> bit & 255) * (1 - t) + (bright >> bit & 255) * t) << bit;
                     }
                     out = mixed;
+                }
+                // Grasblock-Seite: Erde (mehr Rot als Grün) und Steinchen unverändert lassen
+                if (path.endsWith("grass_block_side.png") && (source >> 16 & 255) >= (source >> 8 & 255)) {
+                    out = source & 0xFFFFFF;
+                    alpha = source >>> 24;
+                }
+                // Neon-Schild: nur der Rand bleibt, Vorder- und Rückseite innen leer
+                if (path.startsWith("entity/shield") && effect.equals("Neon")) {
+                    int unit = Math.max(1, w / 64), px1 = x / unit, py1 = y / unit;
+                    boolean inner = py1 >= 3 && py1 <= 20 && (px1 >= 3 && px1 <= 10 || px1 >= 16 && px1 <= 23);
+                    if (inner) {
+                        alpha = 0;
+                        out = 0;
+                    }
                 }
                 image.setColorArgb(x, y, alpha << 24 | out);
             }
@@ -366,7 +389,7 @@ public class StyleScreen extends Screen {
     private int y0() { return (height - winH()) / 2; }
     private int gridX() { return x0() + 188; }
     private int gridY() { return y0() + (variants().size() > 1 ? 50 : 30); }
-    private int columns() { return Math.max(1, (winW() - 194) / CARD_W); }
+    private int columns() { return Math.max(1, (winW() - 194 - panelW()) / CARD_W); }
     private int rows() { return Math.max(1, (y0() + winH() - 28 - gridY()) / CARD_H); }
     private int listRows() { return Math.max(1, (winH() - 12) / ROW); }
 
@@ -427,37 +450,64 @@ public class StyleScreen extends Screen {
         return CATEGORIES.stream().filter(k -> k.group().equals(group)).findFirst().get().icon();
     }
 
+    private int panelW() { return winW() >= 460 ? 96 : 0; }
+
+    /** Zeichnet ein Vorschaubild mittig bei (mx, my). */
+    private void drawPreview(DrawContext context, String pack, int mx, int my, int size) {
+        Preview p = preview(pack);
+        if (p == null) return;
+        if (category().group().equals("Schild")) {
+            int unit = Math.max(1, p.w() / 64);
+            float scale = size / 24f;
+            var matrices = context.getMatrices();
+            matrices.pushMatrix();
+            matrices.translate(mx - 7f * scale, my - 14f * scale);
+            matrices.scale(scale, scale);
+            // Spalte für Spalte etwas tiefer zeichnen ergibt die schräge Ansicht
+            boolean hollow = pack.startsWith(COLOR + "Neon");
+            for (int i = 0; i < 12 && !hollow; i++) context.fill(i + 3, i / 2 + 3, i + 4, i / 2 + 25, 0x50000000);
+            context.drawTexture(RenderPipelines.GUI_TEXTURED, p.id(), 0, 0, 0f, unit,
+                    1, 22, unit, 22 * unit, p.w(), p.fullHeight());
+            context.fill(0, 0, 1, 22, 0x80000000);
+            for (int i = 0; i < 12; i++) {
+                context.drawTexture(RenderPipelines.GUI_TEXTURED, p.id(), i + 1, i / 2, (1 + i) * unit, unit,
+                        1, 22, unit, 22 * unit, p.w(), p.fullHeight());
+                context.fill(i + 1, i / 2, i + 2, i / 2 + 1, 0x60FFFFFF);
+            }
+            matrices.popMatrix();
+            return;
+        }
+        int max = Math.max(p.w(), p.h()), dw = Math.max(1, size * p.w() / max), dh = Math.max(1, size * p.h() / max);
+        context.drawTexture(RenderPipelines.GUI_TEXTURED, p.id(), mx - dw / 2, my - dh / 2,
+                0f, 0f, dw, dh, p.w(), p.h(), p.w(), p.fullHeight());
+    }
+
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         int accent = Ui.accent(), x = x0(), y = y0(), right = x + winW(), bottom = y + winH();
-        context.fill(0, 0, width, height, 0x90000000);
-        Ui.box(context, x - 1, y - 1, right + 1, bottom + 1, 0xFF4A3F66);
-        Ui.box(context, x, y, right, bottom, 0xF5120F1C);
-        context.fillGradient(x + 186, y + 2, right - 2, bottom - 2, 0x00000000, accent & 0x30FFFFFF);
-        context.fill(x + 83, y + 6, x + 84, bottom - 6, 0xFF2E2745);
+        Category c = category();
+        Ui.frame(context, width, height, c.group());
         context.fill(x + 185, y + 6, x + 186, bottom - 6, 0xFF2E2745);
 
         super.render(context, mouseX, mouseY, delta);
         Ui.buttons(this, context);
 
-        context.drawTextWithShadow(textRenderer, "§lBROPOINT", x + 10, y + 10, accent);
-        context.drawTextWithShadow(textRenderer, "Essentials", x + 10, bottom - 14, 0xFF6F6888);
-
         for (int n = 0; n < listRows() && n + listScroll < GROUPS.size(); n++) {
             int i = n + listScroll, ry = y + 6 + n * ROW;
             boolean selected = i == current, hover = categoryAt(mouseX, mouseY) == i;
-            if (selected || hover) Ui.box(context, x + 88, ry, x + 181, ry + ROW - 1, selected ? accent : 0xFF3A3350);
-            if (selected || hover) Ui.box(context, x + 89, ry + 1, x + 180, ry + ROW - 2, 0xFF231D33);
-            context.drawItem(new ItemStack(groupIcon(GROUPS.get(i))), x + 91, ry);
-            context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(GROUPS.get(i), 68), x + 110, ry + 5,
-                    selected ? 0xFFFFFFFF : 0xFFB8B0D0);
+            if (selected) {
+                context.fillGradient(x + 88, ry, x + 181, ry + ROW - 1, accent & 0x90FFFFFF, accent & 0x50FFFFFF);
+                context.fill(x + 88, ry, x + 90, ry + ROW - 1, accent);
+            } else if (hover) {
+                Ui.box(context, x + 88, ry, x + 181, ry + ROW - 1, 0x40FFFFFF);
+            }
+            context.drawItem(new ItemStack(groupIcon(GROUPS.get(i))), x + (hover ? 94 : 92), ry);
+            context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(GROUPS.get(i), 68), x + (hover ? 112 : 110),
+                    ry + 5, selected || hover ? 0xFFFFFFFF : 0xFFB8B0D0);
         }
 
-        Category c = category();
-        context.drawTextWithShadow(textRenderer, "§l" + c.group(), gridX(), y + 10, 0xFFFFFFFF);
-
         List<String> list = shown();
-        String tooltip = null;
+        String hovered = null;
         for (int n = 0; n < rows() * columns(); n++) {
             int i = scroll * columns() + n;
             if (i >= list.size()) break;
@@ -465,31 +515,45 @@ public class StyleScreen extends Screen {
             int cx = gridX() + n % columns() * CARD_W, cy = gridY() + n / columns() * CARD_H;
             boolean active = pack.equals(selected(c));
             boolean hover = mouseX >= cx && mouseX < cx + CARD_W - 3 && mouseY >= cy && mouseY < cy + CARD_H - 3;
-            Ui.box(context, cx, cy, cx + CARD_W - 3, cy + CARD_H - 3, active || hover ? accent : 0x50FFFFFF);
-            Ui.box(context, cx + 1, cy + 1, cx + CARD_W - 4, cy + CARD_H - 4, hover ? 0xF02F2745 : 0xE01A1626);
-
-            Preview p = preview(pack);
-            if (p != null && c.group().equals("Schild")) {
-                // Nur die Vorderseite zeigen: im 64x64-Bild liegt sie bei (1,1) und ist 12x22 groß
-                int unit = Math.max(1, p.w() / 64);
-                int dh = hover ? 36 : 34, dw = dh * 12 / 22;
-                context.drawTexture(RenderPipelines.GUI_TEXTURED, p.id(), cx + (CARD_W - 3 - dw) / 2,
-                        cy + (CARD_H - 3 - dh) / 2, unit, unit, dw, dh, 12 * unit, 22 * unit, p.w(), p.fullHeight());
-            } else if (p != null) {
-                int size = hover ? 32 : 28, max = Math.max(p.w(), p.h());
-                int dw = Math.max(1, size * p.w() / max), dh = Math.max(1, size * p.h() / max);
-                context.drawTexture(RenderPipelines.GUI_TEXTURED, p.id(), cx + (CARD_W - 3 - dw) / 2,
-                        cy + (CARD_H - 3 - dh) / 2, 0f, 0f, dw, dh, p.w(), p.h(), p.w(), p.fullHeight());
-            }
+            if (active || hover) Ui.box(context, cx - 2, cy - 2, cx + CARD_W - 1, cy + CARD_H - 1, accent & 0x50FFFFFF);
+            Ui.box(context, cx, cy, cx + CARD_W - 3, cy + CARD_H - 3, active || hover ? accent : 0x40FFFFFF);
+            Ui.box(context, cx + 1, cy + 1, cx + CARD_W - 4, cy + CARD_H - 4, 0xFF171322);
+            context.fillGradient(cx + 2, cy + 2, cx + CARD_W - 5, cy + CARD_H - 5,
+                    hover ? 0xFF3A2F58 : 0xFF241E36, active ? accent & 0x60FFFFFF : 0xFF171322);
+            drawPreview(context, pack, cx + (CARD_W - 3) / 2, cy + (CARD_H - 3) / 2, hover ? 32 : 28);
             if (active) context.drawTextWithShadow(textRenderer, "✔", cx + 2, cy + 2, accent);
             if (Config.INSTANCE.favorites.contains(favoriteKey(pack)))
                 context.drawTextWithShadow(textRenderer, "★", cx + CARD_W - 11, cy + 2, 0xFFFFE066);
-            if (hover) tooltip = title(pack);
+            if (hover) hovered = pack;
+        }
+
+        // Scrollbalken
+        int total = (list.size() + columns() - 1) / columns();
+        if (total > rows()) {
+            int sx = gridX() + columns() * CARD_W, h = rows() * CARD_H - 3, thumb = Math.max(12, h * rows() / total);
+            int ty = gridY() + (h - thumb) * Math.min(scroll, total - rows()) / (total - rows());
+            context.fill(sx, gridY(), sx + 2, gridY() + h, 0x30FFFFFF);
+            context.fill(sx, ty, sx + 2, ty + thumb, accent);
+        }
+
+        // Große Vorschau rechts: Stil unter der Maus, sonst der gewählte
+        if (panelW() > 0) {
+            String pack = hovered != null ? hovered : selected(c);
+            int px = right - panelW(), py = gridY(), mid = px + (panelW() - 6) / 2;
+            Ui.box(context, px, py, right - 6, py + 132, 0xFF3A3350);
+            Ui.box(context, px + 1, py + 1, right - 7, py + 131, 0xFF1A1528);
+            context.fillGradient(px + 8, py + 8, right - 14, py + 90, accent & 0x50FFFFFF, 0x10000000);
+            drawPreview(context, pack, mid, py + 49, 64);
+            context.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(title(pack), panelW() - 12),
+                    mid, py + 98, 0xFFFFFFFF);
+            boolean active = pack.equals(selected(c));
+            context.drawCenteredTextWithShadow(textRenderer, active ? "✔ Ausgewählt" : "Klick: wählen",
+                    mid, py + 114, active ? accent : 0xFF8F87A8);
+            context.drawCenteredTextWithShadow(textRenderer, "Rechtsklick: ★", mid, py + 138, 0xFF6F6888);
         }
 
         String info = list.size() + " Stile · " + title(selected(c));
         context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(info, winW() - 376), gridX() + 24, bottom - 18, 0xFF8F87A8);
-        if (tooltip != null) context.drawTooltip(textRenderer, Text.literal(tooltip), mouseX, mouseY);
     }
 
     private int categoryAt(double mx, double my) {

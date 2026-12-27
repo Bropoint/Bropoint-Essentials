@@ -6,10 +6,14 @@ import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.util.Identifier;
 import java.util.function.Consumer;
 
 /** Gemeinsames Design aller Menüs. */
 public class Ui {
+    private static final Identifier LOGO = Identifier.of("dropschutz", "icon.png");
+
     private static final int[] ACCENTS = {0xFF3DDC84, 0xFF4DA6FF, 0xFFFF5C5C, 0xFFB57BFF, 0xFFFFB02E};
 
     public static int accent() {
@@ -35,10 +39,13 @@ public class Ui {
         for (Element element : screen.children()) {
             if (!(element instanceof ButtonWidget b)) continue;
             int x = b.getX(), y = b.getY(), w = b.getWidth(), h = b.getHeight();
-            int border = !b.active || b.isHovered() ? accent() : 0xFF3A3350;
-            box(c, x, y, x + w, y + h, border);
-            box(c, x + 1, y + 1, x + w - 1, y + h - 1, b.isHovered() ? 0xFF332A4A : 0xFF1D1829);
-            if (!b.active) c.fill(x + 4, y + h - 3, x + w - 4, y + h - 1, accent());
+            boolean chosen = !b.active, hover = b.isHovered();
+            if (chosen || hover) box(c, x - 1, y - 1, x + w + 1, y + h + 1, accent() & 0x50FFFFFF);
+            box(c, x, y, x + w, y + h, chosen || hover ? accent() : 0xFF3A3350);
+            box(c, x + 1, y + 1, x + w - 1, y + h - 1, 0xFF1D1829);
+            c.fillGradient(x + 2, y + 2, x + w - 2, y + h - 2,
+                    chosen ? accent() & 0xC0FFFFFF : hover ? 0xFF3C315C : 0xFF2A2340,
+                    chosen ? accent() & 0x70FFFFFF : 0xFF1D1829);
             c.drawCenteredTextWithShadow(font, b.getMessage(), x + w / 2, y + (h - 8) / 2, 0xFFF2EEFF);
         }
     }
@@ -54,12 +61,16 @@ public class Ui {
     public static void frame(DrawContext c, int width, int height, String title) {
         int x = x0(width), y = y0(height), right = x + winW(width), bottom = y + winH(height);
         c.fill(0, 0, width, height, 0x90000000);
-        box(c, x - 1, y - 1, right + 1, bottom + 1, 0xFF4A3F66);
+        for (int i = 6; i > 1; i -= 2) box(c, x - i, y - i + 2, right + i, bottom + i + 2, 0x28000000);
+        box(c, x - 1, y - 1, right + 1, bottom + 1, accent() & 0xA0FFFFFF);
         box(c, x, y, right, bottom, 0xF5120F1C);
         c.fillGradient(x + 84, y + 2, right - 2, bottom - 2, 0x00000000, accent() & 0x30FFFFFF);
+        c.fillGradient(x + 2, y + 2, right - 2, y + 26, accent() & 0x38FFFFFF, 0x00000000);
+        c.fill(x + 6, y, right - 6, y + 1, accent());
         c.fill(x + 83, y + 6, x + 84, bottom - 6, 0xFF2E2745);
         var font = MinecraftClient.getInstance().textRenderer;
-        c.drawTextWithShadow(font, "§lBROPOINT", x + 10, y + 10, accent());
+        c.drawTexture(RenderPipelines.GUI_TEXTURED, LOGO, x + 6, y + 6, 0f, 0f, 16, 16, 128, 128, 128, 128);
+        c.drawTextWithShadow(font, "§lBROPOINT", x + 25, y + 10, accent());
         c.drawTextWithShadow(font, "Essentials", x + 10, bottom - 14, 0xFF6F6888);
         c.drawTextWithShadow(font, "§l" + title, x + 92, y + 10, 0xFFFFFFFF);
     }
