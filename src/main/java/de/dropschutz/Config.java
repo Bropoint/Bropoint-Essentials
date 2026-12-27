@@ -16,6 +16,7 @@ public class Config {
     public int chamsSize = 1;
     public int chamsTime = 1;
     public int chamsRise = 1;
+    public int chamsType = 0;
     public Set<String> items = new HashSet<>();
     public java.util.Map<String, String> styles = new HashMap<>();
     public Set<String> favorites = new HashSet<>();

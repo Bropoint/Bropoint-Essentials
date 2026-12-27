@@ -101,9 +101,12 @@ public class MenuScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         int x = (width - WIDTH) / 2, accent = COLORS[color()], cell = cell();
-        context.fill(x - 8, 4, x + WIDTH + 8, height - 4, 0xD0101014);
+        Ui.background(context, width, height);
+        Ui.box(context, x - 9, 1, x + WIDTH + 9, height - 3, 0xFF3A3350);
+        Ui.box(context, x - 8, 2, x + WIDTH + 8, height - 4, 0xFF15111F);
         context.fill(x - 8, 2, x + WIDTH + 8, 4, accent);
         super.render(context, mouseX, mouseY, delta);
+        Ui.buttons(this, context);
 
         for (int n = 0; n < rows() * columns(); n++) {
             int i = scroll * columns() + n;

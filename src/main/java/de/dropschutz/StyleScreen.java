@@ -26,7 +26,7 @@ import java.util.stream.Stream;
 /** Bropoint Essentials: Texturen aus den eigenen Packs pro Kategorie mischen. */
 public class StyleScreen extends Screen {
     private static final String OUTPUT = "Bropoint-Mix";
-    private static final int CARD_W = 58, CARD_H = 62, TOP = 80, ACCENT = 0xFFFFB02E;
+    private static final int CARD_W = 40, CARD_H = 42;
 
     // Eigene Farbstile: werden aus den Originaltexturen erzeugt
     private static final String COLOR = "farbe:";
@@ -133,6 +133,10 @@ public class StyleScreen extends Screen {
         CATEGORIES.forEach(c -> {
             List<String> list = new ArrayList<>(List.of(""));
             TINTS.keySet().forEach(name -> list.add(COLOR + name));
+            list.add(COLOR + "Regenbogen");
+            for (String effect : EFFECTS) {
+                for (String color : EFFECT_COLORS) list.add(COLOR + effect + " " + color);
+            }
             options.put(c, list);
         });
         try (Stream<Path> packs = Files.list(packDir())) {
@@ -219,7 +223,7 @@ public class StyleScreen extends Screen {
             System.err.println("Bropoint: keine Vorschau " + pack + " " + e);
             return null;
         }
-        if (pack.startsWith(COLOR)) tint(image[0], TINTS.get(pack.substring(COLOR.length())));
+        if (pack.startsWith(COLOR)) paint(image[0], pack.substring(COLOR.length()), c.preview());
         int w = image[0].getWidth(), h = image[0].getHeight();
         Identifier id = Identifier.of("dropschutz", "preview/" + imageCounter++);
         client.getTextureManager().registerTexture(id,
@@ -227,23 +231,86 @@ public class StyleScreen extends Screen {
         return new Preview(id, w, Math.min(w, h), h); // animiert: nur erstes Bild
     }
 
-    /** Färbt ein Bild ein, Helligkeit und Transparenz bleiben erhalten. */
-    private static void tint(NativeImage image, int rgb) {
-        for (int x = 0; x < image.getWidth(); x++) {
-            for (int y = 0; y < image.getHeight(); y++) {
-                int c = image.getColorArgb(x, y);
-                float light = (0.3f * (c >> 16 & 255) + 0.59f * (c >> 8 & 255) + 0.11f * (c & 255)) / 255f;
+    private static final String[] EFFECTS = {"Neon", "Rahmen", "Glas", "Verlauf", "Streifen", "Punkte", "Karo", "Mini"};
+    private static final String[] EFFECT_COLORS = {"Weiß", "Rot", "Gelb", "Grün", "Türkis", "Blau", "Lila", "Pink"};
+
+    private static int shade(int rgb, float f) {
+        int r = Math.min(255, (int) ((rgb >> 16 & 255) * f));
+        int g = Math.min(255, (int) ((rgb >> 8 & 255) * f));
+        int b = Math.min(255, (int) ((rgb & 255) * f));
+        return r << 16 | g << 8 | b;
+    }
+
+    private static boolean clear(int[] px, int w, int x, int y) {
+        return x < 0 || y < 0 || x >= w || y >= px.length / w || (px[y * w + x] >>> 24) == 0;
+    }
+
+    /** Wendet Farbe oder Effekt an. Animierte Texturen: jedes Einzelbild ist w x w groß. */
+    private static void paint(NativeImage image, String style, String path) {
+        String[] parts = style.split(" ");
+        String effect = parts.length > 1 ? parts[0] : style.equals("Regenbogen") ? style : "";
+        int rgb = TINTS.getOrDefault(parts[parts.length - 1], 0xFFFFFF);
+        int w = image.getWidth(), h = image.getHeight();
+        int[] px = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) px[y * w + x] = image.getColorArgb(x, y);
+        }
+        boolean item = path.startsWith("item/");
+        int step = Math.max(1, w / 16), frame = Math.min(w, h);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int fy = y % frame, source = px[y * w + x];
+                if (effect.equals("Mini") && item) {
+                    int sx = (x - w / 5) * 5 / 3, sy = (fy - frame / 5) * 5 / 3;
+                    boolean inside = x >= w / 5 && fy >= frame / 5 && sx < w && sy < frame;
+                    source = inside ? px[(y - fy + sy) * w + sx] : 0;
+                }
+                int alpha = source >>> 24;
+                float light = (0.3f * (source >> 16 & 255) + 0.59f * (source >> 8 & 255) + 0.11f * (source & 255)) / 255f;
                 float f = 0.25f + 1.15f * light;
-                int r = Math.min(255, (int) ((rgb >> 16 & 255) * f));
-                int g = Math.min(255, (int) ((rgb >> 8 & 255) * f));
-                int b = Math.min(255, (int) ((rgb & 255) * f));
-                image.setColorArgb(x, y, c & 0xFF000000 | r << 16 | g << 8 | b);
+                int cx = x / step, cy = fy / step;
+                int out = shade(rgb, f);
+                boolean edge = clear(px, w, x - step, y) || clear(px, w, x + step, y)
+                        || clear(px, w, x, y - step) || clear(px, w, x, y + step) || fy < step || fy >= frame - step;
+                switch (effect) {
+                    case "Regenbogen" -> out = shade(java.awt.Color.HSBtoRGB((cx + cy) / 24f, 0.75f, 1f), f);
+                    case "Neon" -> out = edge ? shade(rgb, 1.3f) : shade(rgb, 0.12f + 0.3f * light);
+                    case "Rahmen" -> {
+                        if (!edge) {
+                            if (item) alpha = 0;
+                            out = shade(rgb, 0.1f);
+                        }
+                    }
+                    case "Glas" -> {
+                        if (!edge) alpha = alpha * 2 / 5;
+                    }
+                    case "Verlauf" -> {
+                        float t = (float) fy / frame;
+                        int other = (rgb << 8 | rgb >>> 16) & 0xFFFFFF;
+                        int mixed = 0;
+                        for (int bit = 0; bit <= 16; bit += 8) {
+                            mixed |= (int) ((rgb >> bit & 255) * (1 - t) + (other >> bit & 255) * t) << bit;
+                        }
+                        out = shade(mixed, f);
+                    }
+                    case "Streifen" -> {
+                        if ((cx + cy) / 2 % 2 == 0) out = shade(0xFFFFFF, f);
+                    }
+                    case "Punkte" -> {
+                        if (cx % 4 == 1 && cy % 4 == 1 || cx % 4 == 3 && cy % 4 == 3) out = shade(0xFFFFFF, f);
+                    }
+                    case "Karo" -> {
+                        if ((cx / 2 + cy / 2) % 2 == 0) out = shade(rgb, f * 0.45f);
+                    }
+                    default -> { }
+                }
+                image.setColorArgb(x, y, alpha << 24 | out);
             }
         }
     }
 
     /** Schreibt die eingefärbten Originaltexturen einer Kategorie ins Mix-Pack. */
-    private void writeTinted(Category category, int rgb, Path target) throws IOException {
+    private void writeTinted(Category category, String style, Path target) throws IOException {
         IOException[] error = {null};
         client.getDefaultResourcePack().findResources(ResourceType.CLIENT_RESOURCES, "minecraft", "textures",
                 (id, supplier) -> {
@@ -256,7 +323,7 @@ public class StyleScreen extends Screen {
                             Files.copy(in, to, StandardCopyOption.REPLACE_EXISTING);
                         } else {
                             try (NativeImage image = NativeImage.read(in)) {
-                                tint(image, rgb);
+                                paint(image, style, path);
                                 image.writeTo(to);
                             }
                         }
@@ -281,113 +348,139 @@ public class StyleScreen extends Screen {
 
     // ---- Oberfläche ----
 
-    private int columns() { return Math.max(1, (width - 20) / CARD_W); }
-    private int rows() { return Math.max(1, (height - TOP - 26) / CARD_H); }
-    private int left() { return (width - columns() * CARD_W) / 2; }
-    private int barCell() { return Math.min(22, (width - 20) / GROUPS.size()); }
-    private int barLeft() { return (width - GROUPS.size() * barCell()) / 2; }
+    private static final int ROW = 18;
+    private int listScroll;
+
+    private int winW() { return Math.min(width - 12, 600); }
+    private int winH() { return Math.min(height - 10, 340); }
+    private int x0() { return (width - winW()) / 2; }
+    private int y0() { return (height - winH()) / 2; }
+    private int gridX() { return x0() + 188; }
+    private int gridY() { return y0() + (variants().size() > 1 ? 50 : 30); }
+    private int columns() { return Math.max(1, (winW() - 194) / CARD_W); }
+    private int rows() { return Math.max(1, (y0() + winH() - 28 - gridY()) / CARD_H); }
+    private int listRows() { return Math.max(1, (winH() - 12) / ROW); }
+
+    private void button(String label, int x, int y, int w, boolean active, Runnable action) {
+        ButtonWidget b = ButtonWidget.builder(Text.literal(label), k -> action.run()).dimensions(x, y, w, 16).build();
+        b.active = active;
+        addDrawableChild(b);
+    }
+
+    private void switchTo(Screen next) {
+        if (dirty) apply();
+        client.setScreen(next);
+    }
 
     @Override
     protected void init() {
-        addDrawableChild(ButtonWidget.builder(Text.literal("Anti-Drop"), b -> {
-            if (dirty) apply();
-            client.setScreen(new MenuScreen());
-        }).dimensions(8, 6, 70, 16).build());
-        ButtonWidget essentials = ButtonWidget.builder(Text.literal("§6Bropoint Essentials"), b -> {})
-                .dimensions(80, 6, 120, 16).build();
-        essentials.active = false;
-        addDrawableChild(essentials);
+        int x = x0(), y = y0(), right = x + winW(), bottom = y + winH();
+        button("Items", x + 6, y + 28, 72, false, () -> {});
+        button("Anti-Drop", x + 6, y + 48, 72, true, () -> switchTo(new MenuScreen()));
+        button("Pop Chams", x + 6, y + 68, 72, true, () -> switchTo(new ChamsScreen()));
 
-        TextFieldWidget search = new TextFieldWidget(textRenderer, width - 108, 6, 100, 16, Text.literal("Suche"));
+        TextFieldWidget search = new TextFieldWidget(textRenderer, right - 98, y + 7, 90, 14, Text.literal("Suche"));
         search.setPlaceholder(Text.literal("Suchen..."));
         search.setText(query);
         search.setChangedListener(t -> { query = t; scroll = 0; });
         addDrawableChild(search);
 
-        addDrawableChild(ButtonWidget.builder(Text.literal(onlyFavorites ? "§e★ Favoriten" : "☆ Favoriten"), b -> {
-            onlyFavorites = !onlyFavorites;
-            scroll = 0;
-            clearAndInit();
-        }).dimensions(width - 88, 46, 80, 16).build());
         List<Category> v = variants();
         if (v.size() > 1) {
-            int w = Math.min(56, (width - 16) / v.size());
+            int w = Math.min(52, (winW() - 194) / v.size());
             for (int i = 0; i < v.size(); i++) {
                 int n = i;
-                ButtonWidget button = ButtonWidget.builder(Text.literal(v.get(i).sub()), b -> {
+                button(v.get(i).sub(), gridX() + i * w, y + 28, w - 2, i != currentSub, () -> {
                     currentSub = n;
                     scroll = 0;
                     unload();
                     clearAndInit();
-                }).dimensions(8 + i * w, 62, w - 2, 16).build();
-                button.active = i != currentSub;
-                addDrawableChild(button);
+                });
             }
         }
-        addDrawableChild(ButtonWidget.builder(Text.literal("Auf Standard"), b -> {
+
+        button(onlyFavorites ? "§e★" : "☆", gridX(), bottom - 22, 18, true, () -> {
+            onlyFavorites = !onlyFavorites;
+            scroll = 0;
+            clearAndInit();
+        });
+        button("Auf Standard", right - 156, bottom - 22, 80, true, () -> {
             variants().forEach(c -> Config.INSTANCE.styles.remove(c.name()));
             Config.INSTANCE.save();
             dirty = true;
-        }).dimensions(width - 180, 46, 86, 16).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Pop Chams"), b -> {
+        });
+        button("§aAnwenden", right - 72, bottom - 22, 66, true, () -> {
             if (dirty) apply();
-            client.setScreen(new ChamsScreen());
-        }).dimensions(202, 6, 70, 16).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Fertig"), b -> close())
-                .dimensions(width - 68, height - 22, 60, 18).build());
+        });
+    }
+
+    private Item groupIcon(String group) {
+        return CATEGORIES.stream().filter(k -> k.group().equals(group)).findFirst().get().icon();
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        context.fill(0, 0, width, height, 0xE0100E14);
-        context.fill(0, 25, width, 26, ACCENT);
-        super.render(context, mouseX, mouseY, delta);
+        int accent = Ui.accent(), x = x0(), y = y0(), right = x + winW(), bottom = y + winH();
+        context.fill(0, 0, width, height, 0x90000000);
+        Ui.box(context, x - 1, y - 1, right + 1, bottom + 1, 0xFF4A3F66);
+        Ui.box(context, x, y, right, bottom, 0xF5120F1C);
+        context.fillGradient(x + 186, y + 2, right - 2, bottom - 2, 0x00000000, accent & 0x30FFFFFF);
+        context.fill(x + 83, y + 6, x + 84, bottom - 6, 0xFF2E2745);
+        context.fill(x + 185, y + 6, x + 186, bottom - 6, 0xFF2E2745);
 
-        int bar = barCell();
-        for (int i = 0; i < GROUPS.size(); i++) {
-            int x = barLeft() + i * bar;
-            if (i == current) context.fill(x, 28, x + bar - 1, 45, 0x60FFB02E);
-            String group = GROUPS.get(i);
-            context.drawItem(new ItemStack(CATEGORIES.stream().filter(k -> k.group().equals(group)).findFirst().get().icon()), x + (bar - 16) / 2, 28);
+        super.render(context, mouseX, mouseY, delta);
+        Ui.buttons(this, context);
+
+        context.drawTextWithShadow(textRenderer, "§lBROPOINT", x + 10, y + 10, accent);
+        context.drawTextWithShadow(textRenderer, "Essentials", x + 10, bottom - 14, 0xFF6F6888);
+
+        for (int n = 0; n < listRows() && n + listScroll < GROUPS.size(); n++) {
+            int i = n + listScroll, ry = y + 6 + n * ROW;
+            boolean selected = i == current, hover = categoryAt(mouseX, mouseY) == i;
+            if (selected || hover) Ui.box(context, x + 88, ry, x + 181, ry + ROW - 1, selected ? accent : 0xFF3A3350);
+            if (selected || hover) Ui.box(context, x + 89, ry + 1, x + 180, ry + ROW - 2, 0xFF231D33);
+            context.drawItem(new ItemStack(groupIcon(GROUPS.get(i))), x + 91, ry);
+            context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(GROUPS.get(i), 68), x + 110, ry + 5,
+                    selected ? 0xFFFFFFFF : 0xFFB8B0D0);
         }
 
         Category c = category();
-        context.drawTextWithShadow(textRenderer, c.name() + " §7" + (options.get(c).size() - 1) + " Stile", 10, 50, 0xFFFFFFFF);
+        context.drawTextWithShadow(textRenderer, "§l" + c.group(), gridX(), y + 10, 0xFFFFFFFF);
 
         List<String> list = shown();
+        String tooltip = null;
         for (int n = 0; n < rows() * columns(); n++) {
             int i = scroll * columns() + n;
             if (i >= list.size()) break;
             String pack = list.get(i);
-            int x = left() + n % columns() * CARD_W, y = TOP + n / columns() * CARD_H;
+            int cx = gridX() + n % columns() * CARD_W, cy = gridY() + n / columns() * CARD_H;
             boolean active = pack.equals(selected(c));
-            boolean hover = mouseX >= x && mouseX < x + CARD_W - 4 && mouseY >= y && mouseY < y + CARD_H - 4;
-            if (active) context.fill(x - 1, y - 1, x + CARD_W - 3, y + CARD_H - 3, ACCENT);
-            context.fill(x, y, x + CARD_W - 4, y + CARD_H - 4, hover ? 0xFF2E2A38 : 0xFF1C1924);
+            boolean hover = mouseX >= cx && mouseX < cx + CARD_W - 3 && mouseY >= cy && mouseY < cy + CARD_H - 3;
+            Ui.box(context, cx, cy, cx + CARD_W - 3, cy + CARD_H - 3, active || hover ? accent : 0x50FFFFFF);
+            Ui.box(context, cx + 1, cy + 1, cx + CARD_W - 4, cy + CARD_H - 4, hover ? 0xF02F2745 : 0xE01A1626);
 
             Preview p = preview(pack);
             if (p != null) {
-                int max = Math.max(p.w(), p.h()), dw = Math.max(1, 38 * p.w() / max), dh = Math.max(1, 38 * p.h() / max);
-                context.drawTexture(RenderPipelines.GUI_TEXTURED, p.id(), x + (CARD_W - 4 - dw) / 2, y + 4 + (38 - dh) / 2,
-                        0f, 0f, dw, dh, p.w(), p.h(), p.w(), p.fullHeight());
+                int size = hover ? 32 : 28, max = Math.max(p.w(), p.h());
+                int dw = Math.max(1, size * p.w() / max), dh = Math.max(1, size * p.h() / max);
+                context.drawTexture(RenderPipelines.GUI_TEXTURED, p.id(), cx + (CARD_W - 3 - dw) / 2,
+                        cy + (CARD_H - 3 - dh) / 2, 0f, 0f, dw, dh, p.w(), p.h(), p.w(), p.fullHeight());
             }
-            String name = textRenderer.trimToWidth(title(pack), CARD_W - 8);
-            context.drawCenteredTextWithShadow(textRenderer, name, x + (CARD_W - 4) / 2, y + 47, 0xFFDDDDDD);
-            if (active) context.drawTextWithShadow(textRenderer, "✔", x + 2, y + 2, ACCENT);
+            if (active) context.drawTextWithShadow(textRenderer, "✔", cx + 2, cy + 2, accent);
             if (Config.INSTANCE.favorites.contains(favoriteKey(pack)))
-                context.drawTextWithShadow(textRenderer, "★", x + CARD_W - 13, y + 2, 0xFFFFE066);
-            if (hover) context.drawTooltip(textRenderer, Text.literal(title(pack)), mouseX, mouseY);
+                context.drawTextWithShadow(textRenderer, "★", cx + CARD_W - 11, cy + 2, 0xFFFFE066);
+            if (hover) tooltip = title(pack);
         }
 
-        context.drawTextWithShadow(textRenderer, "Linksklick: wählen · Rechtsklick: Favorit", 10, height - 16, 0xFF888888);
-        int hovered = categoryAt(mouseX, mouseY);
-        if (hovered >= 0) context.drawTooltip(textRenderer, Text.literal(GROUPS.get(hovered)), mouseX, mouseY);
+        String info = list.size() + " Stile · " + title(selected(c));
+        context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(info, winW() - 376), gridX() + 24, bottom - 18, 0xFF8F87A8);
+        if (tooltip != null) context.drawTooltip(textRenderer, Text.literal(tooltip), mouseX, mouseY);
     }
 
     private int categoryAt(double mx, double my) {
-        if (my < 28 || my >= 45 || mx < barLeft()) return -1;
-        int i = (int) ((mx - barLeft()) / barCell());
-        return i < GROUPS.size() ? i : -1;
+        if (mx < x0() + 88 || mx >= x0() + 181 || my < y0() + 6) return -1;
+        int n = (int) ((my - y0() - 6) / ROW), i = n + listScroll;
+        return n < listRows() && i < GROUPS.size() ? i : -1;
     }
 
     @Override
@@ -401,8 +494,8 @@ public class StyleScreen extends Screen {
             clearAndInit();
             return true;
         }
-        if (click.x() >= left() && click.y() >= TOP) {
-            int col = (int) ((click.x() - left()) / CARD_W), row = (int) ((click.y() - TOP) / CARD_H);
+        if (click.x() >= gridX() && click.y() >= gridY()) {
+            int col = (int) ((click.x() - gridX()) / CARD_W), row = (int) ((click.y() - gridY()) / CARD_H);
             int i = (scroll + row) * columns() + col;
             List<String> list = shown();
             if (col < columns() && row < rows() && i < list.size()) {
@@ -423,8 +516,13 @@ public class StyleScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        int max = Math.max(0, (shown().size() + columns() - 1) / columns() - rows());
-        scroll = Math.max(0, Math.min(max, scroll - (int) Math.signum(vertical)));
+        int step = (int) Math.signum(vertical);
+        if (mouseX < x0() + 185) {
+            listScroll = Math.max(0, Math.min(Math.max(0, GROUPS.size() - listRows()), listScroll - step));
+        } else {
+            int max = Math.max(0, (shown().size() + columns() - 1) / columns() - rows());
+            scroll = Math.max(0, Math.min(max, scroll - step));
+        }
         return true;
     }
 
@@ -485,7 +583,7 @@ public class StyleScreen extends Screen {
                             "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"minecraft:item/totem_of_undying\"}}");
                 }
                 if (pack.startsWith(COLOR)) {
-                    writeTinted(category, TINTS.get(pack.substring(COLOR.length())), target);
+                    writeTinted(category, pack.substring(COLOR.length()), target);
                     continue;
                 }
                 open(packDir().resolve(pack), textures -> {
