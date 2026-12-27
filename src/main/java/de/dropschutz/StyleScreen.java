@@ -79,6 +79,7 @@ public class StyleScreen extends Screen {
         cat("Elytra", "", Items.ELYTRA, "item/elytra", "(item/elytra|entity/equipment/wings/elytra)");
         cat("Herzen", "", Items.RED_DYE, "gui/sprites/hud/heart/full", "gui/sprites/hud/heart/(hardcore_)?(full|half)(_blinking)?");
         cat("Hotbar & GUI", "", Items.CHEST, "gui/sprites/hud/hotbar", "gui/.*");
+        cat("Netherrack", "", Items.NETHERRACK, "block/netherrack", "block/netherrack");
         cat("Grasblock", "", Items.GRASS_BLOCK, "block/grass_block_side", "block/grass_block_(side|side_overlay|top)");
     }
 
@@ -136,6 +137,14 @@ public class StyleScreen extends Screen {
             list.add(COLOR + "Regenbogen");
             for (String effect : EFFECTS) {
                 for (String color : EFFECT_COLORS) list.add(COLOR + effect + " " + color);
+            }
+            if (c.group().equals("Netherrack")) {
+                // Eigene Designs gleich nach "Standard"
+                List<String> extra = new ArrayList<>();
+                for (String design : new String[]{"Adern", "Risse", "Nacht"}) {
+                    for (String color : EFFECT_COLORS) extra.add(COLOR + design + " " + color);
+                }
+                list.addAll(1, extra);
             }
             options.put(c, list);
         });
@@ -257,6 +266,12 @@ public class StyleScreen extends Screen {
         }
         boolean item = path.startsWith("item/");
         int step = Math.max(1, w / 16), frame = Math.min(w, h);
+        float min = 1f, max = 0f;
+        for (int c : px) {
+            float l = (0.3f * (c >> 16 & 255) + 0.59f * (c >> 8 & 255) + 0.11f * (c & 255)) / 255f;
+            min = Math.min(min, l);
+            max = Math.max(max, l);
+        }
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int fy = y % frame, source = px[y * w + x];
@@ -310,6 +325,15 @@ public class StyleScreen extends Screen {
                     }
                     case "Karo" -> {
                         if ((cx / 2 + cy / 2) % 2 == 0) out = shade(rgb, f * 0.45f);
+                    }
+                    // n: Helligkeit im Verhältnis zur ganzen Textur, 0 = dunkelste Stelle
+                    case "Adern", "Risse", "Nacht" -> {
+                        float n = (light - min) / Math.max(0.01f, max - min);
+                        out = switch (effect) {
+                            case "Adern" -> n > 0.6f ? shade(rgb, 0.45f + 0.7f * n) : source & 0xFFFFFF;
+                            case "Risse" -> n < 0.25f ? shade(rgb, 1.15f) : shade(source & 0xFFFFFF, 0.55f);
+                            default -> n > 0.72f ? shade(rgb, n) : shade(source & 0xFFFFFF, 0.3f);
+                        };
                     }
                     default -> { }
                 }
