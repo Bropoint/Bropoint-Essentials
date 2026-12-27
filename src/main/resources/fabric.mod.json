@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "dropschutz",
   "version": "1.0.0",
-  "name": "Drop-Schutz",
+  "name": "Bropoint Essentials",
   "environment": "client",
   "entrypoints": { "client": ["de.dropschutz.DropSchutz"] },
   "mixins": ["dropschutz.mixins.json"],

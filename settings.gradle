@@ -4,4 +4,4 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
-rootProject.name = 'dropschutz'
+rootProject.name = 'Bropoint-Essentials'

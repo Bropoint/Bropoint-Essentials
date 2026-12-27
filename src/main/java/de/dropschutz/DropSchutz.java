@@ -33,7 +33,7 @@ public class DropSchutz implements ClientModInitializer {
                 Config c = Config.INSTANCE;
                 c.enabled = !c.enabled;
                 c.save();
-                message("Drop-Schutz: " + (c.enabled ? "§aAN" : "§cAUS"));
+                message("Bropoint Anti-Drop: " + (c.enabled ? "§aAN" : "§cAUS"));
             }
         });
     }

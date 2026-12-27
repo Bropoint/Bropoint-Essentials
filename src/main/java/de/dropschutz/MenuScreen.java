@@ -25,7 +25,7 @@ public class MenuScreen extends Screen {
     private int scroll;
 
     public MenuScreen() {
-        super(Text.literal("Drop-Schutz"));
+        super(Text.literal("Bropoint Essentials"));
     }
 
     @Override
