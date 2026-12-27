@@ -473,6 +473,17 @@ public class StyleScreen extends Screen {
                 String pack = selected(category);
                 if (pack.isEmpty()) continue;
                 any = true;
+                // Normale Item-Form erzwingen, damit kein anderes Pack das Totem vergrößert.
+                // Bringt der gewählte Stil ein eigenes Modell mit, überschreibt es diese Dateien.
+                if (category.group().equals("Totems")) {
+                    Path assets = out.resolve("assets/minecraft");
+                    Files.createDirectories(assets.resolve("items"));
+                    Files.createDirectories(assets.resolve("models/item"));
+                    Files.writeString(assets.resolve("items/totem_of_undying.json"),
+                            "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/totem_of_undying\"}}");
+                    Files.writeString(assets.resolve("models/item/totem_of_undying.json"),
+                            "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"minecraft:item/totem_of_undying\"}}");
+                }
                 if (pack.startsWith(COLOR)) {
                     writeTinted(category, TINTS.get(pack.substring(COLOR.length())), target);
                     continue;
