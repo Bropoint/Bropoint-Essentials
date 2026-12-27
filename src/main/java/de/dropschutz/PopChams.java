@@ -23,6 +23,7 @@ public class PopChams {
 
     public static void pop(PlayerEntity player) {
         Config c = Config.INSTANCE;
+        System.out.println("dropschutz: TotemPop erkannt");
         if (!c.chams || (!c.chamsSelf && player == MinecraftClient.getInstance().player)) return;
         Ghost g = new Ghost();
         g.x = player.getX();
@@ -30,6 +31,20 @@ public class PopChams {
         g.z = player.getZ();
         g.yaw = Math.toRadians(player.getYaw());
         GHOSTS.add(g);
+    }
+
+    /** Test: Figur 3 Blöcke vor dem Spieler, ohne Totem. */
+    public static void test() {
+        var p = MinecraftClient.getInstance().player;
+        if (p == null) return;
+        Ghost g = new Ghost();
+        double yaw = Math.toRadians(p.getYaw());
+        g.x = p.getX() - Math.sin(yaw) * 3;
+        g.y = p.getY();
+        g.z = p.getZ() + Math.cos(yaw) * 3;
+        g.yaw = yaw;
+        GHOSTS.add(g);
+        System.out.println("dropschutz: Chams-Test gestartet");
     }
 
     public static void register() {

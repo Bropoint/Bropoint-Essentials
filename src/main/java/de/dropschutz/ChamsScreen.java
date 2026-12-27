@@ -25,6 +25,10 @@ public class ChamsScreen extends Screen {
             c.chamsColor = 0;
             c.chamsSize = c.chamsTime = c.chamsRise = 1;
         });
+        addDrawableChild(ButtonWidget.builder(Text.literal("§aTesten"), b -> {
+            PopChams.test();
+            close();
+        }).dimensions(width / 2 - 100, 44 + 7 * 23, 200, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Anti-Drop"), b -> client.setScreen(new MenuScreen()))
                 .dimensions(width / 2 - 100, 8, 98, 16).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Bropoint Essentials"), b -> client.setScreen(new StyleScreen()))
