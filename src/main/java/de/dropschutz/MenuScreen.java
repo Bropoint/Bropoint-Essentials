@@ -17,7 +17,6 @@ public class MenuScreen extends Screen {
     private static final String[] COLOR_NAMES = {"Grün", "Blau", "Rot", "Lila", "Orange"};
     private static final int[] SIZES = {18, 22, 28};
     private static final String[] SIZE_NAMES = {"Klein", "Mittel", "Groß"};
-    private static final int WIDTH = 260, TOP = 100;
 
     private final Config config = Config.INSTANCE;
     private final List<Item> shown = new ArrayList<>();
@@ -30,41 +29,37 @@ public class MenuScreen extends Screen {
 
     @Override
     protected void init() {
-        int x = (width - WIDTH) / 2;
-        button(x, 24, "Schutz: " + (config.enabled ? "§aAN" : "§cAUS"), () -> config.enabled = !config.enabled);
-        button(x + 132, 24, "Doppel-Q: " + (config.doubleQ ? "§aAN" : "§cAUS"), () -> config.doubleQ = !config.doubleQ);
-        button(x, 48, "Farbe: " + COLOR_NAMES[color()], () -> config.color = (color() + 1) % COLORS.length);
-        button(x + 132, 48, "Größe: " + SIZE_NAMES[size()], () -> config.size = (size() + 1) % SIZES.length);
+        Ui.sidebar(width, height, 1, this::addDrawableChild);
+        int x = areaX(), w = areaW() / 4, y = Ui.y0(height) + 28;
+        button(x, y, w, "Schutz: " + (config.enabled ? "§aAN" : "§cAUS"), () -> config.enabled = !config.enabled);
+        button(x + w, y, w, "Doppel-Q: " + (config.doubleQ ? "§aAN" : "§cAUS"), () -> config.doubleQ = !config.doubleQ);
+        button(x + 2 * w, y, w, "Farbe: " + COLOR_NAMES[color()], () -> config.color = (color() + 1) % COLORS.length);
+        button(x + 3 * w, y, w, "Größe: " + SIZE_NAMES[size()], () -> config.size = (size() + 1) % SIZES.length);
 
-        TextFieldWidget search = new TextFieldWidget(textRenderer, x, 74, WIDTH, 18, Text.literal("Suche"));
+        TextFieldWidget search = new TextFieldWidget(textRenderer, x, y + 22, areaW() - 2, 16, Text.literal("Suche"));
         search.setPlaceholder(Text.literal("Item suchen..."));
         search.setText(query);
-        search.setChangedListener(s -> { query = s; scroll = 0; filter(); });
+        search.setChangedListener(t -> { query = t; scroll = 0; filter(); });
         addDrawableChild(search);
-        ButtonWidget antiDrop = ButtonWidget.builder(Text.literal("Anti-Drop"), b -> {})
-                .dimensions(x, 6, 70, 16).build();
-        antiDrop.active = false;
-        addDrawableChild(antiDrop);
-        addDrawableChild(ButtonWidget.builder(Text.literal("§6Bropoint Essentials"),
-                b -> client.setScreen(new StyleScreen())).dimensions(x + 72, 6, 116, 16).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Pop Chams"),
-                b -> client.setScreen(new ChamsScreen())).dimensions(x + 190, 6, 70, 16).build());
         filter();
     }
 
     private int color() { return Math.floorMod(config.color, COLORS.length); }
     private int size() { return Math.floorMod(config.size, SIZES.length); }
     private int cell() { return SIZES[size()]; }
-    private int columns() { return WIDTH / cell(); }
-    private int rows() { return Math.max(1, (height - TOP - 20) / cell()); }
-    private int left() { return (width - columns() * cell()) / 2; }
+    private int areaX() { return Ui.x0(width) + 92; }
+    private int areaW() { return Ui.winW(width) - 100; }
+    private int top() { return Ui.y0(height) + 72; }
+    private int columns() { return Math.max(1, areaW() / cell()); }
+    private int rows() { return Math.max(1, (Ui.y0(height) + Ui.winH(height) - 20 - top()) / cell()); }
+    private int left() { return areaX() + (areaW() - columns() * cell()) / 2; }
 
-    private void button(int x, int y, String label, Runnable action) {
+    private void button(int x, int y, int w, String label, Runnable action) {
         addDrawableChild(ButtonWidget.builder(Text.literal(label), b -> {
             action.run();
             config.save();
             clearAndInit();
-        }).dimensions(x, y, 128, 20).build());
+        }).dimensions(x, y, w - 2, 16).build());
     }
 
     private static String id(Item item) {
@@ -91,8 +86,8 @@ public class MenuScreen extends Screen {
     }
 
     private Item itemAt(double mx, double my) {
-        if (mx < left() || my < TOP) return null;
-        int col = (int) ((mx - left()) / cell()), row = (int) ((my - TOP) / cell());
+        if (mx < left() || my < top()) return null;
+        int col = (int) ((mx - left()) / cell()), row = (int) ((my - top()) / cell());
         if (col >= columns() || row >= rows()) return null;
         int i = (row + scroll) * columns() + col;
         return i < shown.size() ? shown.get(i) : null;
@@ -100,11 +95,8 @@ public class MenuScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        int x = (width - WIDTH) / 2, accent = COLORS[color()], cell = cell();
-        Ui.background(context, width, height);
-        Ui.box(context, x - 9, 1, x + WIDTH + 9, height - 3, 0xFF3A3350);
-        Ui.box(context, x - 8, 2, x + WIDTH + 8, height - 4, 0xFF15111F);
-        context.fill(x - 8, 2, x + WIDTH + 8, 4, accent);
+        int accent = COLORS[color()], cell = cell();
+        Ui.frame(context, width, height, "Anti-Drop");
         super.render(context, mouseX, mouseY, delta);
         Ui.buttons(this, context);
 
@@ -112,7 +104,7 @@ public class MenuScreen extends Screen {
             int i = scroll * columns() + n;
             if (i >= shown.size()) break;
             Item item = shown.get(i);
-            int cx = left() + n % columns() * cell, cy = TOP + n / columns() * cell;
+            int cx = left() + n % columns() * cell, cy = top() + n / columns() * cell;
             context.fill(cx, cy, cx + cell - 1, cy + cell - 1, config.items.contains(id(item)) ? accent : 0x40FFFFFF);
             var matrices = context.getMatrices();
             matrices.pushMatrix();
@@ -122,7 +114,7 @@ public class MenuScreen extends Screen {
             matrices.popMatrix();
         }
         context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal(config.items.size() + " geschützt · Klick zum Auswählen"), width / 2, height - 15, 0xFFAAAAAA);
+                Text.literal(config.items.size() + " geschützt · Klick zum Auswählen"), areaX() + areaW() / 2, Ui.y0(height) + Ui.winH(height) - 14, 0xFFAAAAAA);
         Item hovered = itemAt(mouseX, mouseY);
         if (hovered != null) context.drawTooltip(textRenderer, new ItemStack(hovered).getName(), mouseX, mouseY);
     }

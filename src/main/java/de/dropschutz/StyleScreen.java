@@ -79,7 +79,7 @@ public class StyleScreen extends Screen {
         cat("Elytra", "", Items.ELYTRA, "item/elytra", "(item/elytra|entity/equipment/wings/elytra)");
         cat("Herzen", "", Items.RED_DYE, "gui/sprites/hud/heart/full", "gui/sprites/hud/heart/(hardcore_)?(full|half)(_blinking)?");
         cat("Hotbar & GUI", "", Items.CHEST, "gui/sprites/hud/hotbar", "gui/.*");
-        cat("Erde", "", Items.DIRT, "block/dirt", "block/dirt");
+        cat("Grasblock", "", Items.GRASS_BLOCK, "block/grass_block_side", "block/grass_block_(side|side_overlay|top)");
     }
 
     private static void cat(String group, String sub, Item icon, String preview, String regex) {
@@ -304,6 +304,15 @@ public class StyleScreen extends Screen {
                     }
                     default -> { }
                 }
+                // Obsidian: dunkle Grundtextur behalten, nur die hellen Stellen einfärben
+                if (path.contains("obsidian") && !effect.equals("Neon") && !effect.equals("Rahmen")) {
+                    float t = Math.max(0f, Math.min(1f, (light - 0.045f) / 0.11f));
+                    int bright = shade(out, 1.9f), mixed = 0;
+                    for (int bit = 0; bit <= 16; bit += 8) {
+                        mixed |= (int) ((source >> bit & 255) * (1 - t) + (bright >> bit & 255) * t) << bit;
+                    }
+                    out = mixed;
+                }
                 image.setColorArgb(x, y, alpha << 24 | out);
             }
         }
@@ -460,7 +469,13 @@ public class StyleScreen extends Screen {
             Ui.box(context, cx + 1, cy + 1, cx + CARD_W - 4, cy + CARD_H - 4, hover ? 0xF02F2745 : 0xE01A1626);
 
             Preview p = preview(pack);
-            if (p != null) {
+            if (p != null && c.group().equals("Schild")) {
+                // Nur die Vorderseite zeigen: im 64x64-Bild liegt sie bei (1,1) und ist 12x22 groß
+                int unit = Math.max(1, p.w() / 64);
+                int dh = hover ? 36 : 34, dw = dh * 12 / 22;
+                context.drawTexture(RenderPipelines.GUI_TEXTURED, p.id(), cx + (CARD_W - 3 - dw) / 2,
+                        cy + (CARD_H - 3 - dh) / 2, unit, unit, dw, dh, 12 * unit, 22 * unit, p.w(), p.fullHeight());
+            } else if (p != null) {
                 int size = hover ? 32 : 28, max = Math.max(p.w(), p.h());
                 int dw = Math.max(1, size * p.w() / max), dh = Math.max(1, size * p.h() / max);
                 context.drawTexture(RenderPipelines.GUI_TEXTURED, p.id(), cx + (CARD_W - 3 - dw) / 2,
@@ -583,6 +598,17 @@ public class StyleScreen extends Screen {
                             "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"minecraft:item/totem_of_undying\"}}");
                 }
                 if (pack.startsWith(COLOR)) {
+                    // Eigenes Modell ohne Biomfarbe, sonst mischt das Spiel Grün in die gewählte Farbe
+                    if (category.group().equals("Grasblock")) {
+                        Path model = out.resolve("assets/minecraft/models/block/grass_block.json");
+                        Files.createDirectories(model.getParent());
+                        Files.writeString(model, """
+                                {"parent":"minecraft:block/cube_bottom_top","textures":{
+                                "top":"minecraft:block/grass_block_top",
+                                "side":"minecraft:block/grass_block_side",
+                                "bottom":"minecraft:block/dirt"}}
+                                """);
+                    }
                     writeTinted(category, pack.substring(COLOR.length()), target);
                     continue;
                 }

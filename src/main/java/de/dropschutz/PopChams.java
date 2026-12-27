@@ -3,20 +3,28 @@ package de.dropschutz;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.particle.DustParticleEffect;
-import net.minecraft.particle.ParticleEffect;
-import net.minecraft.particle.ParticleTypes;
 import net.minecraft.text.Text;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.debug.gizmo.GizmoDrawing;
 import java.util.*;
 
-/** Zeigt beim Totem-Pop eine Figur aus farbigen Partikeln. */
+/** Zeigt beim Totem-Pop den Umriss des Spielers als farbige Linien. */
 public class PopChams {
     public static final String[] COLOR_NAMES = {"Lila", "Rot", "Grün", "Blau", "Gold", "Pink", "Weiß", "Schwarz"};
     private static final int[] COLORS = {0x9B4DCA, 0xE53935, 0x43C443, 0x3366FF, 0xFFC21A, 0xFF8AD0, 0xFFFFFF, 0x101010};
-    public static final String[] TYPE_NAMES = {"Farbstaub", "Leuchtstäbe", "Flammen"};
-    public static final float[] SIZES = {0.5f, 0.8f, 1.2f};
-    public static final int[] TIMES = {10, 30, 60};
-    public static final double[] RISE = {0, 0.015, 0.04};
+    private static final float[] WIDTHS = {2f, 4f, 7f};
+    private static final int[] TIMES = {10, 30, 60};
+    private static final double[] RISE = {0, 0.015, 0.04};
+
+    // Körperteile: links, rechts, unten, oben, halbe Tiefe
+    private static final double[][] PARTS = {
+        {-0.234, 0.234, 1.406, 1.875, 0.234},   // Kopf
+        {-0.234, 0.234, 0.703, 1.406, 0.117},   // Körper
+        {-0.469, -0.234, 0.703, 1.406, 0.117},  // Arme
+        {0.234, 0.469, 0.703, 1.406, 0.117},
+        {-0.234, 0, 0, 0.703, 0.117},           // Beine
+        {0, 0.234, 0, 0.703, 0.117}
+    };
 
     private static class Ghost {
         double x, y, z, yaw;
@@ -24,32 +32,32 @@ public class PopChams {
     }
 
     private static final List<Ghost> GHOSTS = new ArrayList<>();
+    private static boolean errorLogged;
+
+    private static void add(double x, double y, double z, float yaw) {
+        Ghost g = new Ghost();
+        g.x = x;
+        g.y = y;
+        g.z = z;
+        g.yaw = Math.toRadians(yaw);
+        GHOSTS.add(g);
+    }
 
     public static void pop(PlayerEntity player) {
         Config c = Config.INSTANCE;
         System.out.println("dropschutz: TotemPop erkannt");
         if (!c.chams || (!c.chamsSelf && player == MinecraftClient.getInstance().player)) return;
-        Ghost g = new Ghost();
-        g.x = player.getX();
-        g.y = player.getY();
-        g.z = player.getZ();
-        g.yaw = Math.toRadians(player.getYaw());
-        GHOSTS.add(g);
+        add(player.getX(), player.getY(), player.getZ(), player.bodyYaw);
     }
 
-    /** Test: Figur 3 Blöcke vor dem Spieler, ohne Totem. */
+    /** Test: Umriss 3 Blöcke vor dem Spieler, ohne Totem. */
     public static void test() {
         var p = MinecraftClient.getInstance().player;
         if (p == null) return;
-        Ghost g = new Ghost();
         double yaw = Math.toRadians(p.getYaw());
-        g.x = p.getX() - Math.sin(yaw) * 3;
-        g.y = p.getY();
-        g.z = p.getZ() + Math.cos(yaw) * 3;
-        g.yaw = yaw;
-        GHOSTS.add(g);
+        add(p.getX() - Math.sin(yaw) * 3, p.getY(), p.getZ() + Math.cos(yaw) * 3, p.getYaw());
         System.out.println("dropschutz: Chams-Test gestartet");
-        p.sendMessage(Text.literal("§dPop-Chams-Test: Figur 3 Blöcke vor dir"), false);
+        p.sendMessage(Text.literal("§dPop-Chams-Test: Umriss 3 Blöcke vor dir"), false);
     }
 
     public static void register() {
@@ -59,34 +67,39 @@ public class PopChams {
                 return;
             }
             Config c = Config.INSTANCE;
-            ParticleEffect dust = switch (Math.floorMod(c.chamsType, TYPE_NAMES.length)) {
-                case 1 -> ParticleTypes.END_ROD;
-                case 2 -> ParticleTypes.FLAME;
-                default -> new DustParticleEffect(COLORS[Math.floorMod(c.chamsColor, COLORS.length)],
-                        SIZES[Math.floorMod(c.chamsSize, SIZES.length)]);
-            };
+            int duration = TIMES[Math.floorMod(c.chamsTime, TIMES.length)];
             for (Ghost g : GHOSTS) {
-                if (g.age % 4 == 0) {
-                    double up = g.age * RISE[Math.floorMod(c.chamsRise, RISE.length)];
-                    box(client, dust, g, up, -0.25, 0.25, 1.45, 1.9);   // Kopf
-                    box(client, dust, g, up, -0.25, 0.25, 0.75, 1.4);   // Körper
-                    box(client, dust, g, up, -0.5, -0.3, 0.75, 1.4);    // Arme
-                    box(client, dust, g, up, 0.3, 0.5, 0.75, 1.4);
-                    box(client, dust, g, up, -0.22, -0.05, 0.05, 0.7);  // Beine
-                    box(client, dust, g, up, 0.05, 0.22, 0.05, 0.7);
+                try {
+                    draw(g, c, duration);
+                } catch (Exception e) {
+                    if (!errorLogged) System.out.println("dropschutz: Chams-Fehler " + e);
+                    errorLogged = true;
                 }
                 g.age++;
             }
-            GHOSTS.removeIf(g -> g.age > TIMES[Math.floorMod(c.chamsTime, TIMES.length)]);
+            GHOSTS.removeIf(g -> g.age > duration);
         });
     }
 
-    private static void box(MinecraftClient client, ParticleEffect dust, Ghost g, double up,
-                            double left, double right, double bottom, double top) {
-        for (double a = left; a <= right + 0.001; a += (right - left) / 2) {
-            for (double h = bottom; h <= top + 0.001; h += (top - bottom) / 3) {
-                client.world.addParticleClient(dust, g.x + Math.cos(g.yaw) * a, g.y + h + up,
-                        g.z + Math.sin(g.yaw) * a, 0, 0, 0);
+    private static void draw(Ghost g, Config c, int duration) {
+        // Blendet im letzten Drittel aus
+        int alpha = (int) (255 * Math.min(1.0, 3.0 * (duration - g.age) / duration));
+        int color = Math.max(10, alpha) << 24 | COLORS[Math.floorMod(c.chamsColor, COLORS.length)];
+        float width = WIDTHS[Math.floorMod(c.chamsSize, WIDTHS.length)];
+        double up = g.age * RISE[Math.floorMod(c.chamsRise, RISE.length)];
+        for (double[] p : PARTS) {
+            Vec3d[] v = new Vec3d[8];
+            for (int i = 0; i < 8; i++) {
+                double side = p[(i & 1) == 0 ? 0 : 1], height = p[(i & 2) == 0 ? 2 : 3];
+                double depth = (i & 4) == 0 ? -p[4] : p[4];
+                v[i] = new Vec3d(g.x + Math.cos(g.yaw) * side - Math.sin(g.yaw) * depth, g.y + up + height,
+                        g.z + Math.sin(g.yaw) * side + Math.cos(g.yaw) * depth);
+            }
+            // 12 Kanten: Ecken, die sich in genau einem Bit unterscheiden
+            for (int i = 0; i < 8; i++) {
+                for (int bit = 1; bit <= 4; bit <<= 1) {
+                    if ((i & bit) == 0) GizmoDrawing.line(v[i], v[i | bit], color, width);
+                }
             }
         }
     }

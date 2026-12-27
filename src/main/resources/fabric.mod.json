@@ -3,6 +3,7 @@
   "id": "dropschutz",
   "version": "1.0.0",
   "name": "Bropoint Essentials",
+  "icon": "assets/dropschutz/icon.png",
   "environment": "client",
   "entrypoints": { "client": ["de.dropschutz.DropSchutz"] },
   "mixins": ["dropschutz.mixins.json"],
