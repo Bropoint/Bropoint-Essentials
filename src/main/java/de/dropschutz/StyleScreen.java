@@ -80,6 +80,8 @@ public class StyleScreen extends Screen {
         cat("Herzen", "", Items.RED_DYE, "gui/sprites/hud/heart/full", "gui/sprites/hud/heart/(hardcore_)?(full|half)(_blinking)?");
         cat("Hotbar & GUI", "", Items.CHEST, "gui/sprites/hud/hotbar", "gui/.*");
         cat("Netherrack", "", Items.NETHERRACK, "block/netherrack", "block/netherrack");
+        cat("Farbkraft", "", Items.CHERRY_LEAVES, "block/cherry_leaves",
+                "(colormap/(grass|foliage)|block/(grass_block_side|grass_block_top|cherry_leaves|dirt|water_still|water_flow))");
         cat("Grasblock", "", Items.GRASS_BLOCK, "block/grass_block_side", "block/grass_block_(side|side_overlay|top)");
     }
 
@@ -145,6 +147,11 @@ public class StyleScreen extends Screen {
                     for (String color : EFFECT_COLORS) extra.add(COLOR + design + " " + color);
                 }
                 list.addAll(1, extra);
+            }
+            if (c.group().equals("Farbkraft")) {
+                list.subList(1, list.size()).clear();
+                list.add(COLOR + "Welt Kräftig");
+                list.add(COLOR + "Welt Sehrkräftig");
             }
             options.put(c, list);
         });
@@ -335,6 +342,16 @@ public class StyleScreen extends Screen {
                             default -> n > 0.72f ? shade(rgb, n) : shade(source & 0xFFFFFF, 0.3f);
                         };
                     }
+                    case "Welt" -> {
+                        boolean strong = style.endsWith("Sehrkräftig");
+                        if (path.endsWith("grass_block_top.png")) {
+                            out = shade(strong ? 0x82DA2C : 0x86CB42, light * 1.65f);
+                        } else {
+                            float[] hsb = java.awt.Color.RGBtoHSB(source >> 16 & 255, source >> 8 & 255, source & 255, null);
+                            out = java.awt.Color.HSBtoRGB(hsb[0], Math.min(1f, hsb[1] * (strong ? 1.6f : 1.3f)),
+                                    Math.min(1f, hsb[2] * (strong ? 1.15f : 1.08f))) & 0xFFFFFF;
+                        }
+                    }
                     default -> { }
                 }
                 // Obsidian: dunkle Grundtextur behalten, nur die hellen Stellen einfärben
@@ -406,6 +423,8 @@ public class StyleScreen extends Screen {
 
     private static final int ROW = 18;
     private int listScroll;
+    private float shownScroll;
+    private long lastFrame;
 
     private int winW() { return Math.min(width - 12, 600); }
     private int winH() { return Math.min(height - 10, 340); }
@@ -434,6 +453,7 @@ public class StyleScreen extends Screen {
         button("Items", x + 6, y + 28, 72, false, () -> {});
         button("Anti-Drop", x + 6, y + 48, 72, true, () -> switchTo(new MenuScreen()));
         button("Pop Chams", x + 6, y + 68, 72, true, () -> switchTo(new ChamsScreen()));
+        button("Scroll", x + 6, y + 88, 72, true, () -> switchTo(new HotbarScreen()));
 
         TextFieldWidget search = new TextFieldWidget(textRenderer, right - 98, y + 7, 90, 14, Text.literal("Suche"));
         search.setPlaceholder(Text.literal("Suchen..."));
@@ -516,22 +536,34 @@ public class StyleScreen extends Screen {
         super.render(context, mouseX, mouseY, delta);
         Ui.buttons(this, context);
 
+        // Die Markierung gleitet zur gewählten Kategorie
+        int markY = Math.round(Ui.ease("category", y + 6 + (current - listScroll) * ROW));
+        if (current >= listScroll && current < listScroll + listRows()) {
+            Ui.box(context, x + 87, markY - 1, x + 182, markY + ROW, accent & 0x35FFFFFF);
+            context.fillGradient(x + 88, markY, x + 181, markY + ROW - 1, accent & 0x90FFFFFF, accent & 0x45FFFFFF);
+            context.fill(x + 88, markY + 2, x + 90, markY + ROW - 3, accent);
+        }
         for (int n = 0; n < listRows() && n + listScroll < GROUPS.size(); n++) {
             int i = n + listScroll, ry = y + 6 + n * ROW;
-            boolean selected = i == current, hover = categoryAt(mouseX, mouseY) == i;
-            if (selected) {
-                context.fillGradient(x + 88, ry, x + 181, ry + ROW - 1, accent & 0x90FFFFFF, accent & 0x50FFFFFF);
-                context.fill(x + 88, ry, x + 90, ry + ROW - 1, accent);
-            } else if (hover) {
-                Ui.box(context, x + 88, ry, x + 181, ry + ROW - 1, 0x40FFFFFF);
-            }
-            context.drawItem(new ItemStack(groupIcon(GROUPS.get(i))), x + (hover ? 94 : 92), ry);
-            context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(GROUPS.get(i), 68), x + (hover ? 112 : 110),
-                    ry + 5, selected || hover ? 0xFFFFFFFF : 0xFFB8B0D0);
+            float h = Ui.ease("group" + i, categoryAt(mouseX, mouseY) == i ? 1f : 0f);
+            if (i != current) Ui.box(context, x + 88, ry, x + 181, ry + ROW - 1, Ui.mix(0x00FFFFFF, 0x28FFFFFF, h));
+            int push = Math.round(3 * h);
+            context.drawItem(new ItemStack(groupIcon(GROUPS.get(i))), x + 92 + push, ry);
+            context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(GROUPS.get(i), 68), x + 110 + push, ry + 5,
+                    i == current ? 0xFFFFFFFF : Ui.mix(0xFFA9A0C4, 0xFFFFFFFF, h));
         }
 
         List<String> list = shown();
         String hovered = null;
+        // Weiches Scrollen: das Raster gleitet zur neuen Zeile
+        long now = System.nanoTime();
+        float seconds = Math.min(0.1f, (now - lastFrame) / 1_000_000_000f);
+        lastFrame = now;
+        shownScroll += (scroll - shownScroll) * (1f - (float) Math.exp(-16f * seconds));
+        float slide = Config.INSTANCE.smoothMenu ? Math.max(-2f, Math.min(2f, scroll - shownScroll)) * CARD_H : 0f;
+        context.enableScissor(gridX() - 3, gridY() - 3, gridX() + columns() * CARD_W, gridY() + rows() * CARD_H);
+        context.getMatrices().pushMatrix();
+        context.getMatrices().translate(0f, slide);
         for (int n = 0; n < rows() * columns(); n++) {
             int i = scroll * columns() + n;
             if (i >= list.size()) break;
@@ -539,17 +571,23 @@ public class StyleScreen extends Screen {
             int cx = gridX() + n % columns() * CARD_W, cy = gridY() + n / columns() * CARD_H;
             boolean active = pack.equals(selected(c));
             boolean hover = mouseX >= cx && mouseX < cx + CARD_W - 3 && mouseY >= cy && mouseY < cy + CARD_H - 3;
-            if (active || hover) Ui.box(context, cx - 2, cy - 2, cx + CARD_W - 1, cy + CARD_H - 1, accent & 0x50FFFFFF);
-            Ui.box(context, cx, cy, cx + CARD_W - 3, cy + CARD_H - 3, active || hover ? accent : 0x40FFFFFF);
-            Ui.box(context, cx + 1, cy + 1, cx + CARD_W - 4, cy + CARD_H - 4, 0xFF171322);
-            context.fillGradient(cx + 2, cy + 2, cx + CARD_W - 5, cy + CARD_H - 5,
-                    hover ? 0xFF3A2F58 : 0xFF241E36, active ? accent & 0x60FFFFFF : 0xFF171322);
-            drawPreview(context, pack, cx + (CARD_W - 3) / 2, cy + (CARD_H - 3) / 2, hover ? 32 : 28);
+            float h = Ui.ease("card" + n, hover ? 1f : 0f), glow = active ? 1f : h;
+            int top = cy - Math.round(2 * h); // Kachel hebt sich an
+            Ui.box(context, cx + 1, cy + 3, cx + CARD_W - 2, cy + CARD_H - 1, 0x50000000);
+            Ui.box(context, cx - 2, top - 2, cx + CARD_W - 1, top + CARD_H - 1, Ui.mix(accent & 0x00FFFFFF, accent & 0x45FFFFFF, glow));
+            Ui.box(context, cx, top, cx + CARD_W - 3, top + CARD_H - 3, Ui.mix(0x38FFFFFF, accent, glow));
+            Ui.box(context, cx + 1, top + 1, cx + CARD_W - 4, top + CARD_H - 4, 0xFF171322);
+            context.fillGradient(cx + 2, top + 2, cx + CARD_W - 5, top + CARD_H - 5,
+                    Ui.mix(0xFF241E36, 0xFF453870, h), active ? accent & 0x60FFFFFF : 0xFF171322);
+            drawPreview(context, pack, cx + (CARD_W - 3) / 2, top + (CARD_H - 3) / 2, 28 + Math.round(5 * h));
             if (active) context.drawTextWithShadow(textRenderer, "✔", cx + 2, cy + 2, accent);
             if (Config.INSTANCE.favorites.contains(favoriteKey(pack)))
                 context.drawTextWithShadow(textRenderer, "★", cx + CARD_W - 11, cy + 2, 0xFFFFE066);
             if (hover) hovered = pack;
         }
+
+        context.getMatrices().popMatrix();
+        context.disableScissor();
 
         // Scrollbalken
         int total = (list.size() + columns() - 1) / columns();
@@ -567,7 +605,7 @@ public class StyleScreen extends Screen {
             Ui.box(context, px, py, right - 6, py + 132, 0xFF3A3350);
             Ui.box(context, px + 1, py + 1, right - 7, py + 131, 0xFF1A1528);
             context.fillGradient(px + 8, py + 8, right - 14, py + 90, accent & 0x50FFFFFF, 0x10000000);
-            drawPreview(context, pack, mid, py + 49, 64);
+            drawPreview(context, pack, mid, py + 49 + (int) Math.round(Math.sin(System.currentTimeMillis() / 450.0) * 3), 64);
             context.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(title(pack), panelW() - 12),
                     mid, py + 98, 0xFFFFFFFF);
             boolean active = pack.equals(selected(c));
@@ -578,6 +616,7 @@ public class StyleScreen extends Screen {
 
         String info = list.size() + " Stile · " + title(selected(c));
         context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(info, winW() - 376), gridX() + 24, bottom - 18, 0xFF8F87A8);
+        Ui.end(context);
     }
 
     private int categoryAt(double mx, double my) {
@@ -687,7 +726,7 @@ public class StyleScreen extends Screen {
                 }
                 if (pack.startsWith(COLOR)) {
                     // Eigenes Modell ohne Biomfarbe, sonst mischt das Spiel Grün in die gewählte Farbe
-                    if (category.group().equals("Grasblock")) {
+                    if (category.group().equals("Grasblock") || category.group().equals("Farbkraft")) {
                         Path model = out.resolve("assets/minecraft/models/block/grass_block.json");
                         Files.createDirectories(model.getParent());
                         Files.writeString(model, """

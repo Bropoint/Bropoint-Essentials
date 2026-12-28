@@ -17,6 +17,10 @@ public class Config {
     public int chamsTime = 1;
     public int chamsRise = 1;
     public int chamsType = 0;
+    public boolean smoothScroll = true;
+    public int smoothSpeed = 1;
+    public boolean smoothChat = true;
+    public boolean smoothMenu = true;
     public Set<String> items = new HashSet<>();
     public java.util.Map<String, String> styles = new HashMap<>();
     public Set<String> favorites = new HashSet<>();

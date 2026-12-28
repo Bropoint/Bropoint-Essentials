@@ -117,6 +117,7 @@ public class MenuScreen extends Screen {
                 Text.literal(config.items.size() + " geschützt · Klick zum Auswählen"), areaX() + areaW() / 2, Ui.y0(height) + Ui.winH(height) - 14, 0xFFAAAAAA);
         Item hovered = itemAt(mouseX, mouseY);
         if (hovered != null) context.drawTooltip(textRenderer, new ItemStack(hovered).getName(), mouseX, mouseY);
+        Ui.end(context);
     }
 
     @Override

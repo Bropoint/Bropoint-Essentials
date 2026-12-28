@@ -49,5 +49,6 @@ public class ChamsScreen extends Screen {
         Ui.frame(context, width, height, "Pop Chams");
         super.render(context, mouseX, mouseY, delta);
         Ui.buttons(this, context);
+        Ui.end(context);
     }
 }
